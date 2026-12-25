@@ -9,6 +9,10 @@
 }
 
 @code {
+    private EditContext? subscribedEditContext;
+
+    private Expression<Func<TElement>>? previousFor;
+
     private FieldIdentifier fieldIdentifier;
 
     [CascadingParameter]
@@ -21,25 +25,40 @@
     [Parameter]
     public Expression<Func<TElement>> For { get; set; } = default!;
 
-    protected override void OnInitialized()
+    protected override void OnParametersSet()
     {
         if (EditContext is null)
         {
             throw new InvalidOperationException($"{nameof(EditContext)} is required.");
         }
 
-        fieldIdentifier = FieldIdentifier.Create(For);
+        if (!ReferenceEquals(For, previousFor) || (previousFor is null))
+        {
+            fieldIdentifier = FieldIdentifier.Create(For);
+            previousFor = For;
+        }
 
-        EditContext.OnFieldChanged += HandleFieldChanged;
-        EditContext.OnValidationStateChanged += HandleValidationStateChanged;
+        if (!ReferenceEquals(EditContext, subscribedEditContext))
+        {
+            Unsubscribe();
+            subscribedEditContext = EditContext;
+            subscribedEditContext.OnFieldChanged += HandleFieldChanged;
+            subscribedEditContext.OnValidationStateChanged += HandleValidationStateChanged;
+        }
     }
 
     public void Dispose()
     {
-        if (EditContext is not null)
+        Unsubscribe();
+    }
+
+    private void Unsubscribe()
+    {
+        if (subscribedEditContext is not null)
         {
-            EditContext.OnFieldChanged -= HandleFieldChanged;
-            EditContext.OnValidationStateChanged -= HandleValidationStateChanged;
+            subscribedEditContext.OnFieldChanged -= HandleFieldChanged;
+            subscribedEditContext.OnValidationStateChanged -= HandleValidationStateChanged;
+            subscribedEditContext = null;
         }
     }
 

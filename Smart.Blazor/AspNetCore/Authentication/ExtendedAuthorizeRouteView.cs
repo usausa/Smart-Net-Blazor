@@ -41,7 +41,6 @@ public sealed class ExtendedAuthorizeRouteView : RouteView
     public object? Resource { get; set; }
 
     [Parameter]
-    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]
     public Type? NotAuthorizedLayout { get; set; }
 
     [CascadingParameter]
@@ -105,13 +104,68 @@ public sealed class ExtendedAuthorizeRouteView : RouteView
     }
 
 #pragma warning disable CA1812
-    private sealed class AuthorizeRouteViewCore : AuthorizeViewCore
+#if NET11_0_OR_GREATER
+    [CacheBehavior(CacheBehavior.Throw)]
+    [CacheCondition(CacheVaryBy.User)]
+#endif
+    private sealed class AuthorizeRouteViewCore : ComponentBase
     {
+        private AuthenticationState currentState = default!;
+        private bool? isAuthorized;
+        private int version;
+
+        [Inject]
+        private IAuthorizationPolicyProvider PolicyProvider { get; set; } = default!;
+
+        [Inject]
+        private IAuthorizationService AuthorizationService { get; set; } = default!;
+
+        [CascadingParameter]
+        private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
         [Parameter]
         public RouteData RouteData { get; set; } = default!;
 
-        protected override IAuthorizeData[]? GetAuthorizeData()
-            => AttributeAuthorizeDataCache.GetAuthorizeDataForType(RouteData.PageType);
+        [Parameter]
+        public RenderFragment<AuthenticationState> Authorized { get; set; } = default!;
+
+        [Parameter]
+        public RenderFragment Authorizing { get; set; } = default!;
+
+        [Parameter]
+        public RenderFragment<AuthenticationState> NotAuthorized { get; set; } = default!;
+
+        [Parameter]
+        public object? Resource { get; set; }
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder) =>
+            builder.AddContent(0, isAuthorized switch
+            {
+                null => Authorizing,
+                true => Authorized(currentState),
+                false => NotAuthorized(currentState)
+            });
+
+        protected override async Task OnParametersSetAsync()
+        {
+            version++;
+            var current = version;
+            isAuthorized = null;
+
+            var state = await AuthenticationState.ConfigureAwait(true);
+#if NET11_0_OR_GREATER
+            var metadata = AttributeAuthorizeDataCache<object>.GetMetadataForType(RouteData.PageType);
+#else
+            var metadata = AttributeAuthorizeDataCache<IAuthorizeData>.GetMetadataForType(RouteData.PageType);
+#endif
+            var policy = metadata is null ? null : await AuthorizationPolicy.CombineAsync(PolicyProvider, metadata).ConfigureAwait(true);
+            var authorized = (policy is null) || (await AuthorizationService.AuthorizeAsync(state.User, Resource, policy).ConfigureAwait(true)).Succeeded;
+            if (current == version)
+            {
+                currentState = state;
+                isAuthorized = authorized;
+            }
+        }
     }
 #pragma warning restore CA1812
 }

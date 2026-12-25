@@ -1,5 +1,7 @@
 namespace Smart.AspNetCore.Components;
 
+using System.Runtime.CompilerServices;
+
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 
@@ -116,19 +118,93 @@ public sealed class CustomValidatorTests : BunitContext
     }
 
     [Fact]
-    public async Task DisposeUnsubscribesFromEditContext()
+    public void EditContextSwapClearsOwnMessages()
     {
-        var model = new TestModel();
-        var editContext = new EditContext(model);
-        var validator = RenderValidator(editContext).Instance;
+        var editContext1 = new EditContext(new TestModel());
+        var editContext2 = new EditContext(new TestModel());
+        var cut = Render<CascadingValue<EditContext>>(parameters => parameters
+            .Add(static p => p.Value, editContext1)
+            .Add(static p => p.ChildContent, ValidatorFragment));
+        var validator = cut.FindComponent<CustomValidator>().Instance;
         validator.DisplayError(nameof(TestModel.Name), "error");
+
+        cut.Render(parameters => parameters
+            .Add(static p => p.Value, editContext2)
+            .Add(static p => p.ChildContent, ValidatorFragment));
+        validator.DisplayError(nameof(TestModel.Name), "swapped");
+
+        Assert.Empty(editContext1.GetValidationMessages());
+        string[] expected = ["swapped"];
+        Assert.Equal(expected, editContext2.GetValidationMessages());
+    }
+
+    [Fact]
+    public async Task DisposeClearsOwnMessages()
+    {
+        var editContext = new EditContext(new TestModel());
+        var otherStore = new ValidationMessageStore(editContext);
+        otherStore.Add(editContext.Field(nameof(TestModel.Name)), "other");
+        RenderValidator(editContext).Instance.DisplayError(nameof(TestModel.Name), "error");
+        var notified = 0;
+        editContext.OnValidationStateChanged += (_, _) => notified++;
 
         await DisposeComponentsAsync();
 
-        editContext.NotifyFieldChanged(editContext.Field(nameof(TestModel.Name)));
-
-        Assert.Contains("error", editContext.GetValidationMessages());
+        string[] expected = ["other"];
+        Assert.Equal(expected, editContext.GetValidationMessages());
+        Assert.Equal(1, notified);
     }
+
+    [Fact]
+    public async Task DisposeDoesNotNotifyWithoutErrors()
+    {
+        var editContext = new EditContext(new TestModel());
+        RenderValidator(editContext);
+        var notified = 0;
+        editContext.OnValidationStateChanged += (_, _) => notified++;
+
+        await DisposeComponentsAsync();
+
+        Assert.Equal(0, notified);
+    }
+
+    [Fact]
+    public async Task DisplayErrorIsIgnoredAfterDispose()
+    {
+        var model = new TestModel();
+        var editContext = new EditContext(model);
+        var field = editContext.Field(nameof(TestModel.Name));
+        var validator = RenderValidator(editContext).Instance;
+
+        await DisposeComponentsAsync();
+        validator.DisplayError(() => model.Name, "error");
+        validator.DisplayError(field, "error");
+        validator.DisplayError(nameof(TestModel.Name), "error");
+        validator.DisplayErrors(() => model.Name, ["error"]);
+        validator.DisplayErrors(field, ["error"]);
+        validator.DisplayErrors(nameof(TestModel.Name), ["error"]);
+
+        Assert.Empty(editContext.GetValidationMessages());
+    }
+
+    [Fact]
+    public async Task DisposeUnsubscribesFromEditContext()
+    {
+        var editContext = new EditContext(new TestModel());
+        var reference = RenderAndReference(editContext);
+
+        await DisposeComponentsAsync();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(reference.TryGetTarget(out _));
+        GC.KeepAlive(editContext);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference<CustomValidator> RenderAndReference(EditContext editContext) =>
+        new(RenderValidator(editContext).Instance);
 
     private IRenderedComponent<CustomValidator> RenderValidator(EditContext editContext)
     {

@@ -7,29 +7,42 @@
 }
 
 @code {
+    private EditContext? subscribedEditContext;
+
     [CascadingParameter]
     private EditContext? EditContext { get; set; }
 
     [Parameter]
     public RenderFragment ChildContent { get; set; } = default!;
 
-    protected override void OnInitialized()
+    protected override void OnParametersSet()
     {
         if (EditContext is null)
         {
             throw new InvalidOperationException($"{nameof(EditContext)} is required.");
         }
 
-        EditContext.OnFieldChanged += HandleStateChanged;
-        EditContext.OnValidationStateChanged += HandleStateChanged;
+        if (!ReferenceEquals(EditContext, subscribedEditContext))
+        {
+            Unsubscribe();
+            subscribedEditContext = EditContext;
+            subscribedEditContext.OnFieldChanged += HandleStateChanged;
+            subscribedEditContext.OnValidationStateChanged += HandleStateChanged;
+        }
     }
 
     public void Dispose()
     {
-        if (EditContext is not null)
+        Unsubscribe();
+    }
+
+    private void Unsubscribe()
+    {
+        if (subscribedEditContext is not null)
         {
-            EditContext.OnFieldChanged -= HandleStateChanged;
-            EditContext.OnValidationStateChanged -= HandleStateChanged;
+            subscribedEditContext.OnFieldChanged -= HandleStateChanged;
+            subscribedEditContext.OnValidationStateChanged -= HandleStateChanged;
+            subscribedEditContext = null;
         }
     }
 

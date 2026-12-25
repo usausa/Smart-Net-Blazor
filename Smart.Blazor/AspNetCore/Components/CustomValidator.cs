@@ -1,6 +1,5 @@
 namespace Smart.AspNetCore.Components;
 
-using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 
 using Microsoft.AspNetCore.Components;
@@ -29,7 +28,6 @@ public sealed class CustomValidator : ComponentBase, IDisposable
 
         Unsubscribe();
 
-        messageStore = new(CurrentEditContext);
         subscribedEditContext = CurrentEditContext;
 
         CurrentEditContext.OnValidationRequested += HandleValidationRequested;
@@ -47,10 +45,15 @@ public sealed class CustomValidator : ComponentBase, IDisposable
         {
             subscribedEditContext.OnValidationRequested -= HandleValidationRequested;
             subscribedEditContext.OnFieldChanged -= HandleFieldChanged;
+            if (messageStore is not null)
+            {
+                messageStore.Clear();
+                subscribedEditContext.NotifyValidationStateChanged();
+                messageStore = null;
+            }
+
             subscribedEditContext = null;
         }
-
-        messageStore = null;
     }
 
     private void HandleValidationRequested(object? sender, ValidationRequestedEventArgs e) =>
@@ -59,67 +62,69 @@ public sealed class CustomValidator : ComponentBase, IDisposable
     private void HandleFieldChanged(object? sender, FieldChangedEventArgs e) =>
         messageStore?.Clear(e.FieldIdentifier);
 
-    [RequiresDynamicCode("Expression trees are not supported in AOT environments. Use the FieldIdentifier overload instead.")]
-    [RequiresUnreferencedCode("Expression trees are not supported in trimmed environments. Use the FieldIdentifier overload instead.")]
     public void DisplayError<TField>(Expression<Func<TField>> expression, string error)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
+            messageStore ??= new(subscribedEditContext);
             messageStore.Add(FieldIdentifier.Create(expression), error);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 
     public void DisplayError(FieldIdentifier fieldIdentifier, string error)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
+            messageStore ??= new(subscribedEditContext);
             messageStore.Add(fieldIdentifier, error);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 
-    [RequiresDynamicCode("Expression trees are not supported in AOT environments. Use the FieldIdentifier overload instead.")]
-    [RequiresUnreferencedCode("Expression trees are not supported in trimmed environments. Use the FieldIdentifier overload instead.")]
     public void DisplayErrors<TField>(Expression<Func<TField>> expression, IEnumerable<string> errors)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
+            messageStore ??= new(subscribedEditContext);
             messageStore.Add(FieldIdentifier.Create(expression), errors);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 
     public void DisplayErrors(FieldIdentifier fieldIdentifier, IEnumerable<string> errors)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
+            messageStore ??= new(subscribedEditContext);
             messageStore.Add(fieldIdentifier, errors);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 
     public void DisplayError(string name, string error)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
-            messageStore.Add(CurrentEditContext.Field(name), error);
+            messageStore ??= new(subscribedEditContext);
+            messageStore.Add(subscribedEditContext.Field(name), error);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 
     public void DisplayErrors(string name, IEnumerable<string> errors)
     {
-        if ((CurrentEditContext is not null) && (messageStore is not null))
+        if (subscribedEditContext is not null)
         {
-            messageStore.Add(CurrentEditContext.Field(name), errors);
+            messageStore ??= new(subscribedEditContext);
+            messageStore.Add(subscribedEditContext.Field(name), errors);
 
-            CurrentEditContext.NotifyValidationStateChanged();
+            subscribedEditContext.NotifyValidationStateChanged();
         }
     }
 

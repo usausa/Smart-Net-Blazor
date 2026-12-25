@@ -2,29 +2,29 @@ namespace Smart.AspNetCore.Authentication;
 
 using Microsoft.AspNetCore.Authorization;
 
+[Collection(nameof(AttributeAuthorizeDataCache<>))]
 public sealed class AttributeAuthorizeDataCacheTests
 {
     [Fact]
-    public void ReturnsAuthorizeDataForAuthorizedType()
+    public void ReturnsAllAttributesOfType()
     {
-        var result = AttributeAuthorizeDataCache.GetAuthorizeDataForType(typeof(AuthorizedType));
+        var result = AttributeAuthorizeDataCache<object>.GetMetadataForType(typeof(AuthorizedType));
 
-        Assert.NotNull(result);
-        Assert.Single(result);
+        Assert.Equal(typeof(AuthorizedType).GetCustomAttributes(true), result);
     }
 
     [Fact]
     public void ReturnsNullForAllowAnonymousType()
     {
-        var result = AttributeAuthorizeDataCache.GetAuthorizeDataForType(typeof(AnonymousType));
+        var result = AttributeAuthorizeDataCache<object>.GetMetadataForType(typeof(AnonymousType));
 
         Assert.Null(result);
     }
 
     [Fact]
-    public void ReturnsNullForTypeWithoutAuthorizeData()
+    public void ReturnsNullForTypeWithoutAttributes()
     {
-        var result = AttributeAuthorizeDataCache.GetAuthorizeDataForType(typeof(PlainType));
+        var result = AttributeAuthorizeDataCache<object>.GetMetadataForType(typeof(PlainType));
 
         Assert.Null(result);
     }
@@ -32,8 +32,8 @@ public sealed class AttributeAuthorizeDataCacheTests
     [Fact]
     public void CachesResultReturnsSameInstance()
     {
-        var first = AttributeAuthorizeDataCache.GetAuthorizeDataForType(typeof(AuthorizedType));
-        var second = AttributeAuthorizeDataCache.GetAuthorizeDataForType(typeof(AuthorizedType));
+        var first = AttributeAuthorizeDataCache<object>.GetMetadataForType(typeof(AuthorizedType));
+        var second = AttributeAuthorizeDataCache<object>.GetMetadataForType(typeof(AuthorizedType));
 
         Assert.Same(first, second);
     }

@@ -14,4 +14,10 @@ public static class EditContextExtensions
             editContext.NotifyFieldChanged(editContext.Field(fieldName));
         }
     }
+
+    public static void NotifyUnmodified(this EditContext editContext)
+    {
+        editContext.MarkAsUnmodified();
+        editContext.NotifyValidationStateChanged();
+    }
 }

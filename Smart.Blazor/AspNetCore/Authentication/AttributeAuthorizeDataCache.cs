@@ -1,39 +1,42 @@
 namespace Smart.AspNetCore.Authentication;
 
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 using Microsoft.AspNetCore.Authorization;
 
-internal static class AttributeAuthorizeDataCache
+internal static class AttributeAuthorizeDataCache<T>
+    where T : class
 {
-    private static readonly ConcurrentDictionary<Type, IAuthorizeData[]?> Cache = new();
+    private static readonly ConcurrentDictionary<Type, T[]?> Cache = new();
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static IAuthorizeData[]? GetAuthorizeDataForType(
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type) =>
-        Cache.GetOrAdd(type, ComputeAuthorizeDataForType);
+    public static T[]? GetMetadataForType(Type type) =>
+        Cache.GetOrAdd(type, ComputeMetadataForType);
 
-    private static IAuthorizeData[]? ComputeAuthorizeDataForType(
-        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type)
+    private static T[]? ComputeMetadataForType(Type type)
     {
-        var allAttributes = type.GetCustomAttributes(inherit: true);
-        List<IAuthorizeData>? list = null;
-        foreach (var attribute in allAttributes)
+        var attributes = type.GetCustomAttributes(inherit: true);
+        if (attributes.Any(static x => x is IAllowAnonymous))
         {
-            if (attribute is IAllowAnonymous)
-            {
-                return null;
-            }
+            return null;
+        }
 
-            if (attribute is IAuthorizeData authorizeData)
+        foreach (var data in attributes.OfType<IAuthorizeData>())
+        {
+            if (!String.IsNullOrEmpty(data.AuthenticationSchemes))
             {
-                list ??= [];
-                list.Add(authorizeData);
+                throw new NotSupportedException($"The authorization data specifies an authentication scheme with value '{data.AuthenticationSchemes}'. Authentication schemes cannot be specified for components.");
             }
         }
 
-        return list?.ToArray();
+        var metadata = attributes.OfType<T>().ToArray();
+        return metadata.Length == 0 ? null : metadata;
+    }
+
+    public static void ClearCache(Type[]? updatedTypes)
+    {
+        _ = updatedTypes;
+        Cache.Clear();
     }
 }

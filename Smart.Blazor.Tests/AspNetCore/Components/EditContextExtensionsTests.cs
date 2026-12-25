@@ -46,6 +46,20 @@ public sealed class EditContextExtensionsTests
         Assert.Equal(0, count);
     }
 
+    [Fact]
+    public void NotifyUnmodifiedRaisesOnValidationStateChangedAsUnmodified()
+    {
+        var editContext = new EditContext(new TestModel());
+        editContext.NotifyFieldsChanged(nameof(TestModel.Name), nameof(TestModel.Email));
+        var modified = new List<bool>();
+        editContext.OnValidationStateChanged += (_, _) => modified.Add(editContext.IsModified());
+
+        editContext.NotifyUnmodified();
+
+        bool[] expected = [false];
+        Assert.Equal(expected, modified);
+    }
+
     private sealed class TestModel
     {
         public string? Name { get; set; }
